@@ -49,28 +49,35 @@ function getCpuAverage() {
 // Helper to fetch top 15 processes by CPU usage on Linux
 function getProcesses() {
     return new Promise((resolve, reject) => {
-        // ps command formatted for easy parsing: PID, User, %CPU, %MEM, Command
-        const cmd = 'ps -eo pid,user,%cpu,%mem,comm --sort=-%cpu | head -n 16';
-        
-        exec(cmd, (error, stdout, stderr) => {
+        const isMac = process.platform === 'darwin';
+        const cmd = isMac
+            ? 'ps -eo pid,user,%cpu,%mem,comm'
+            : 'ps -eo pid,user,%cpu,%mem,comm --sort=-%cpu';
+
+        exec(cmd, { maxBuffer: 1024 * 1024 * 4 }, (error, stdout, stderr) => {
             if (error) {
                 return reject(stderr || error.message);
             }
-            
+
             const lines = stdout.trim().split('\n');
             lines.shift(); // Remove header row
-            
-            const processes = lines.map(line => {
-                const parts = line.trim().split(/\s+/);
-                return {
-                    pid: parts[0],
-                    user: parts[1],
-                    cpu: parts[2],
-                    mem: parts[3],
-                    command: parts.slice(4).join(' ')
-                };
-            });
-            
+
+            const processes = lines
+                .map(line => {
+                    const match = line.trim().match(/^(\d+)\s+(\S+)\s+([\d.]+)\s+([\d.]+)\s+(.+)$/);
+                    if (!match) return null;
+                    return {
+                        pid: match[1],
+                        user: match[2],
+                        cpu: match[3],
+                        mem: match[4],
+                        command: match[5].trim()
+                    };
+                })
+                .filter(Boolean)
+                .sort((a, b) => parseFloat(b.cpu) - parseFloat(a.cpu))
+                .slice(0, 15);
+
             resolve(processes);
         });
     });
