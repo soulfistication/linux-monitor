@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Linux Server Monitor</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background-color: #0f172a;
+            color: #e2e8f0;
+            margin: 0;
+            padding: 20px;
+        }
+        .container {
+            max-width: 1000px;
+            margin: 0 auto;
+        }
+        .header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+            padding-bottom: 10px;
+            border-bottom: 1px solid #334155;
+        }
+        .cards {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+            gap: 20px;
+            margin-bottom: 20px;
+        }
+        .card {
+            background-color: #1e293b;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.3);
+        }
+        .card h3 {
+            margin-top: 0;
+            color: #94a3b8;
+            font-size: 0.9rem;
+            text-transform: uppercase;
+        }
+        .card .value {
+            font-size: 2rem;
+            font-weight: bold;
+            color: #38bdf8;
+        }
+        .chart-container {
+            background-color: #1e293b;
+            padding: 20px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+            height: 250px;
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            background-color: #1e293b;
+            border-radius: 8px;
+            overflow: hidden;
+        }
+        th, td {
+            padding: 12px 15px;
+            text-align: left;
+            border-bottom: 1px solid #334155;
+        }
+        th {
+            background-color: #0f172a;
+            color: #94a3b8;
+            font-size: 0.85rem;
+            text-transform: uppercase;
+        }
+        tr:hover {
+            background-color: #334155;
+        }
+        .status-dot {
+            display: inline-block;
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            background-color: #22c55e;
+            margin-right: 8px;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div class="header">
+        <div>
+            <h1 style="margin:0;"><span class="status-dot"></span>Server Monitor</h1>
+            <small id="hostname" style="color: #94a3b8;">Connecting...</small>
+        </div>
+        <div id="last-updated" style="color: #94a3b8; font-size: 0.9rem;"></div>
+    </div>
+
+    <div class="cards">
+        <div class="card">
+            <h3>CPU Usage</h3>
+            <div class="value" id="cpu-val">0%</div>
+        </div>
+        <div class="card">
+            <h3>Memory Usage</h3>
+            <div class="value" id="mem-val">0%</div>
+            <small id="mem-details" style="color: #94a3b8;">0 / 0 GB</small>
+        </div>
+        <div class="card">
+            <h3>Uptime</h3>
+            <div class="value" id="uptime-val" style="font-size: 1.5rem;">0h 0m</div>
+        </div>
+    </div>
+
+    <div class="chart-container">
+        <canvas id="cpuChart"></canvas>
+    </div>
+
+    <h3>Top Processes (by CPU)</h3>
+    <table>
+        <thead>
+            <tr>
+                <th>PID</th>
+                <th>User</th>
+                <th>CPU %</th>
+                <th>MEM %</th>
+                <th>Command</th>
+            </tr>
+        </thead>
+        <tbody id="process-list">
+            <tr><td colspan="5">Loading processes...</td></tr>
+        </tbody>
+    </table>
+</div>
+
+<script>
+    // Change this to your server's IP if hosting the frontend separately
+    const API_URL = '/api/stats'; 
+    const MAX_DATA_POINTS = 20;
+
+    // Initialize Chart.js
+    const ctx = document.getElementById('cpuChart').getContext('2d');
+    const cpuChart = new Chart(ctx, {
+        type: 'line',
+        data: {
+            labels: Array(MAX_DATA_POINTS).fill(''),
+            datasets: [{
+                label: 'CPU Usage (%)',
+                data: Array(MAX_DATA_POINTS).fill(0),
+                borderColor: '#38bdf8',
+                backgroundColor: 'rgba(56, 189, 248, 0.2)',
+                borderWidth: 2,
+                fill: true,
+                tension: 0.3
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            scales: {
+                y: { min: 0, max: 100, grid: { color: '#334155' }, ticks: { color: '#94a3b8' } },
+                x: { grid: { display: false }, ticks: { color: '#94a3b8' } }
+            },
+            plugins: { legend: { labels: { color: '#e2e8f0' } } },
+            animation: { duration: 300 }
+        }
+    });
+
+    function formatUptime(seconds) {
+        const d = Math.floor(seconds / (3600 * 24));
+        const h = Math.floor(seconds % (3600 * 24) / 3600);
+        const m = Math.floor(seconds % 3600 / 60);
+        return `${d > 0 ? d + 'd ' : ''}${h}h ${m}m`;
+    }
+
+    async function fetchStats() {
+        try {
+            const response = await fetch(API_URL);
+            const data = await response.json();
+
+            // Update Text Metrics
+            document.getElementById('hostname').innerText = `Host: ${data.hostname}`;
+            document.getElementById('cpu-val').innerText = `${data.cpuUsage}%`;
+            document.getElementById('mem-val').innerText = `${data.memory.percentage}%`;
+            document.getElementById('mem-details').innerText = `${data.memory.used} GB / ${data.memory.total} GB`;
+            document.getElementById('uptime-val').innerText = formatUptime(data.uptime);
+            document.getElementById('last-updated').innerText = `Updated: ${new Date().toLocaleTimeString()}`;
+
+            // Update Chart
+            const timeLabel = new Date().toLocaleTimeString().split(' ')[0];
+            cpuChart.data.labels.push(timeLabel);
+            cpuChart.data.labels.shift();
+            cpuChart.data.datasets[0].data.push(data.cpuUsage);
+            cpuChart.data.datasets[0].data.shift();
+            cpuChart.update();
+
+            // Update Process Table
+            const tbody = document.getElementById('process-list');
+            tbody.innerHTML = data.processes.map(proc => `
+                <tr>
+                    <td>${proc.pid}</td>
+                    <td>${proc.user}</td>
+                    <td style="color: ${parseFloat(proc.cpu) > 20 ? '#f87171' : '#e2e8f0'};">${proc.cpu}%</td>
+                    <td>${proc.mem}%</td>
+                    <td><code>${proc.command}</code></td>
+                </tr>
+            `).join('');
+
+        } catch (err) {
+            console.error('Error fetching stats:', err);
+            document.getElementById('hostname').innerText = 'Connection Lost';
+        }
+    }
+
+    // Fetch immediately, then every 2 seconds
+    fetchStats();
+    setInterval(fetchStats, 2000);
+</script>
+</body>
+</html>
