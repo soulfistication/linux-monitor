@@ -46,7 +46,8 @@ function getCpuAverage() {
     };
 }
 
-// Helper to fetch top 15 processes by CPU usage on Linux
+// Helper to fetch top 15 processes by CPU usage
+// Check if UNIX system is BSD or Linux
 function getProcesses() {
     return new Promise((resolve, reject) => {
         const isMac = process.platform === 'darwin';
